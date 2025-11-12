@@ -87,17 +87,22 @@ export const mockGraphData: GraphData = {
 export const mockMessages: AgentMessage[] = [
   {
     id: 'msg_1',
-    agent: 'ask',
-    type: 'question',
-    content: '手机的品牌有哪些？',
+    role: 'ask',
+    status: 'success',
+    content: {
+      question: '手机的品牌有哪些？',
+      core_entity: '手机'
+    },
     timestamp: Date.now() - 10000,
   },
   {
     id: 'msg_2',
-    agent: 'answer',
-    type: 'answer',
-    content: '手机的品牌有小米、华为、苹果、vivo、OPPO、荣耀等。',
-    sql: `MERGE (phone:手机 {name: '手机'})
+    role: 'answer',
+    status: 'success',
+    content: {
+      question: '手机的品牌有哪些？',
+      answer: '手机的品牌有小米、华为、苹果、vivo、OPPO、荣耀等。',
+      cypher: `MERGE (phone:手机 {name: '手机'})
 MERGE (apple:品牌 {name: '苹果', alias: 'iPhone'})
 MERGE (huawei:品牌 {name: '华为'})
 MERGE (xiaomi:品牌 {name: '小米'})
@@ -111,6 +116,9 @@ MERGE (phone)-[:拥有品牌]->(xiaomi)
 MERGE (phone)-[:拥有品牌]->(oppo)
 MERGE (phone)-[:拥有品牌]->(vivo)
 MERGE (phone)-[:拥有品牌]->(honor)`,
+      graph_update_summary: '成功更新图谱',
+      cypher_steps: []
+    },
     timestamp: Date.now() - 5000,
   },
 ]

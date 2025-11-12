@@ -41,7 +41,7 @@ apiClient.interceptors.response.use(
 
 // WebSocket连接管理
 let wsInstance: WebSocket | null = null
-let reconnectTimer: NodeJS.Timeout | null = null
+let reconnectTimer: number | null = null
 let messageHandlers: Array<(message: AgentMessage) => void> = []
 
 // WebSocket相关函数

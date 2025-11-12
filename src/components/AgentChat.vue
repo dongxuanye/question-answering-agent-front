@@ -33,9 +33,41 @@ const scrollToBottom = () => {
   })
 }
 
-// 监听消息变化，自动滚动
-watch(messages, () => {
+// 监听消息变化，自动滚动，并在控制台打印调试信息
+watch(messages, (newMessages) => {
   scrollToBottom()
+  
+  // 打印最新消息的详细信息到控制台（用于调试）
+  if (newMessages && newMessages.length > 0) {
+    const lastMsg = newMessages[newMessages.length - 1]
+    if (lastMsg) {
+      // 问智能体：打印核心实体
+      if (lastMsg.role === 'ask' && typeof lastMsg.content === 'object' && 'core_entity' in lastMsg.content) {
+        console.log('🔍 问智能体 - 核心实体：', lastMsg.content.core_entity)
+      }
+      
+      // 答智能体：打印Cypher和执行详情
+      if (lastMsg.role === 'answer') {
+        const cypher = getAnswerCypher(lastMsg)
+        const summary = getAnswerGraphSummary(lastMsg)
+        const steps = getAnswerCypherSteps(lastMsg)
+        
+        if (cypher || summary || steps.length > 0) {
+          console.group('📊 答智能体执行详情')
+          if (cypher) {
+            console.log('Cypher语句：\n', cypher)
+          }
+          if (summary) {
+            console.log('执行摘要：', summary)
+          }
+          if (steps.length > 0) {
+            console.log('执行步骤：', steps)
+          }
+          console.groupEnd()
+        }
+      }
+    }
+  }
 }, { deep: true })
 
 // 发送ask信号
@@ -58,13 +90,29 @@ const handleStop = async () => {
   }
 }
 
-// 格式化时间
+// 点赞
+const handleLike = () => {
+  message.success('感谢您的反馈！👍')
+  console.log('用户点赞，当前消息数：', messages.value.length)
+}
+
+// 踩
+const handleDislike = () => {
+  message.info('感谢您的反馈，我们会持续改进！👎')
+  console.log('用户点踩，当前消息数：', messages.value.length)
+}
+
+// 格式化时间 - 显示真实回复时间
 const formatTime = (timestamp: number) => {
-  const date = new Date(timestamp)
-  return date.toLocaleTimeString('zh-CN', {
+  const date = new Date(timestamp * 1000) // 后端传的是秒级时间戳
+  return date.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+    hour12: false
   })
 }
 
@@ -90,6 +138,14 @@ const getAskQuestion = (msg: AgentMessage): string => {
 const getAskEntity = (msg: AgentMessage): string => {
   if (isAskContent(msg.content)) {
     return msg.content.core_entity
+  }
+  return ''
+}
+
+// 获取答智能体的问题
+const getAnswerQuestion = (msg: AgentMessage): string => {
+  if (isAnswerContent(msg.content)) {
+    return msg.content.question
   }
   return ''
 }
@@ -178,14 +234,11 @@ onMounted(() => {
         <!-- 问智能体消息 -->
         <div v-if="msg.role === 'ask'" class="message-ask">
           <Space :size="8" align="start">
-            <Tag :color="getStatusColor(msg.status)" class="agent-tag">问智能体</Tag>
+            <Tag color="red" class="agent-tag">问</Tag>
             <div class="message-body">
               <Paragraph class="message-text" v-if="getAskQuestion(msg)">
                 {{ getAskQuestion(msg) }}
               </Paragraph>
-              <Tag v-if="getAskEntity(msg)" color="blue" style="margin-bottom: 8px">
-                核心实体: {{ getAskEntity(msg) }}
-              </Tag>
               <div v-if="msg.error" style="margin-top: 8px">
                 <Alert :message="msg.error" type="warning" show-icon size="small" />
               </div>
@@ -198,10 +251,10 @@ onMounted(() => {
         <div v-if="msg.role === 'answer'" class="message-answer">
           <Space :size="8" align="start" direction="vertical" style="width: 100%">
             <Space :size="8" align="start">
-              <Tag :color="getStatusColor(msg.status)" class="agent-tag">答智能体</Tag>
+              <Tag color="blue" class="agent-tag">答</Tag>
               <div class="message-body">
                 <div class="answer-section">
-                  <Text strong class="section-title">一、回复结果</Text>
+                  <Text strong class="section-title">{{ getAnswerQuestion(msg) }}</Text>
                   <Paragraph class="message-text">{{ getAnswerText(msg) }}</Paragraph>
                 </div>
                 <div v-if="msg.error" style="margin-top: 8px">
@@ -211,62 +264,7 @@ onMounted(() => {
               </div>
             </Space>
 
-            <!-- Cypher代码块 -->
-            <div v-if="getAnswerCypher(msg)" class="sql-section">
-              <Card
-                size="small"
-                title="二、Cypher语句"
-                :bordered="true"
-                class="sql-card"
-              >
-                <pre class="sql-code"><code>{{ getAnswerCypher(msg) }}</code></pre>
-              </Card>
-            </div>
-
-            <!-- 图谱更新摘要 -->
-            <div v-if="getAnswerGraphSummary(msg)" class="sql-section">
-              <Alert
-                :message="getAnswerGraphSummary(msg)"
-                type="info"
-                show-icon
-                size="small"
-              />
-            </div>
-
-            <!-- Cypher执行步骤 -->
-            <div v-if="getAnswerCypherSteps(msg).length > 0" class="sql-section">
-              <Card
-                size="small"
-                title="三、执行详情"
-                :bordered="true"
-                class="sql-card"
-              >
-                <Collapse ghost>
-                  <CollapsePanel
-                    v-for="step in getAnswerCypherSteps(msg)"
-                    :key="step.step"
-                    :header="`步骤 ${step.step}`"
-                  >
-                    <template #extra>
-                      <CheckCircleOutlined v-if="step.status === 'success'" style="color: #52c41a" />
-                      <CloseCircleOutlined v-else style="color: #ff4d4f" />
-                    </template>
-                    <div class="step-content">
-                      <Text strong>语句：</Text>
-                      <pre class="step-cypher"><code>{{ step.cypher }}</code></pre>
-                      <div v-if="step.status === 'success'" style="margin-top: 8px">
-                        <Tag color="success">执行成功</Tag>
-                        <Text v-if="step.result" type="secondary">{{ step.result }}</Text>
-                      </div>
-                      <div v-else style="margin-top: 8px">
-                        <Tag color="error">执行失败</Tag>
-                        <Text v-if="step.error" type="danger">{{ step.error }}</Text>
-                      </div>
-                    </div>
-                  </CollapsePanel>
-                </Collapse>
-              </Card>
-            </div>
+            <!-- Cypher和执行详情已隐藏，仅在控制台打印 -->
           </Space>
         </div>
 
@@ -318,12 +316,45 @@ onMounted(() => {
           </template>
           停止
         </Button>
+        <Button
+          @click="handleLike"
+          :disabled="isProcessing"
+        >
+          <template #icon>
+            <span style="font-size: 16px">👍</span>
+          </template>
+          点赞
+        </Button>
+        <Button
+          @click="handleDislike"
+          :disabled="isProcessing"
+        >
+          <template #icon>
+            <span style="font-size: 16px">👎</span>
+          </template>
+          踩
+        </Button>
       </Space>
     </div>
   </Card>
 </template>
 
 <style scoped>
+/* 圆形角色标签样式 */
+.agent-tag {
+  border-radius: 50% !important;
+  width: 32px !important;
+  height: 32px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-weight: bold !important;
+  font-size: 14px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+}
+
 .chat-card {
   height: 100%;
   border-radius: 8px;

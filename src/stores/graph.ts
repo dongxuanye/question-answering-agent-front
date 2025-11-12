@@ -35,10 +35,12 @@ export const useGraphStore = defineStore('graph', () => {
     messages.value.push(message)
 
     // 根据消息类型更新状态
-    if (message.role === 'answer' && message.status === 'success') {
-      // 答智能体执行成功后，刷新图谱数据
-      console.log('Answer agent completed, refreshing graph...')
-      fetchGraphData()
+    if (message.role === 'answer' && (message.status === 'success' || message.status === 'warning')) {
+      // 答智能体回复成功后，延迟200ms刷新图谱（确保数据库写入完成）
+      console.log('Answer agent replied successfully, refreshing graph in 200ms...')
+      setTimeout(() => {
+        fetchGraphData()
+      }, 200)
     }
 
     // 更新处理状态
